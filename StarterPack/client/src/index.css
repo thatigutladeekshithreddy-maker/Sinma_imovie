@@ -1,0 +1,341 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Theme Color Variables */
+:root,
+html.dark {
+  color-scheme: dark;
+  --cv-bg: #0f172a;
+  --cv-bg-deep: #020617;
+  --cv-surface: rgba(30, 41, 59, 0.72);
+  --cv-surface-solid: #1e293b;
+  --cv-surface-muted: #0f172a;
+  --cv-border: rgba(255, 255, 255, 0.08);
+  --cv-border-slate: #1e293b;
+  --cv-border-strong: #334155;
+  --cv-shadow: 0 10px 30px -10px rgba(2, 6, 23, 0.5);
+  --cv-text-primary: #f1f5f9;
+  --cv-text-secondary: #cbd5e1;
+  --cv-text-muted: #94a3b8;
+  --cv-primary: #4f46e5;
+  --cv-primary-hover: #6366f1;
+  --cv-active-bg: rgba(79, 70, 229, 0.15);
+  --cv-revenue: #34d399;
+  --cv-danger-bg: rgba(220, 38, 38, 0.15);
+  --cv-danger-text: #f87171;
+  --cv-danger-border: rgba(239, 68, 68, 0.3);
+  --cv-scrollbar-track: rgba(15, 23, 42, 0.5);
+  --cv-scrollbar-thumb: rgba(99, 102, 241, 0.35);
+}
+
+html.light {
+  color-scheme: light;
+  --cv-bg: #FBF5EF;
+  --cv-bg-deep: #F4EAE0;
+  --cv-surface: #FFFBF7;
+  --cv-surface-solid: #FFFBF7;
+  --cv-surface-muted: #FBF5EF;
+  --cv-border: #EFE3D6;
+  --cv-border-slate: #EFE3D6;
+  --cv-border-strong: #E4D3C1;
+  --cv-shadow: 0 6px 22px -4px rgba(21, 19, 43, 0.06), 0 2px 8px -2px rgba(21, 19, 43, 0.04);
+  --cv-text-primary: #15132B;
+  --cv-text-secondary: #4B4A63;
+  --cv-text-muted: #4B4A63;
+  --cv-primary: #5B2FD1;
+  --cv-primary-hover: #4A23B3;
+  --cv-active-bg: #EFE3FA;
+  --cv-stat-lavender: #EFE3FA;
+  --cv-stat-mint: #E2F5E3;
+  --cv-stat-peach: #FDEFD6;
+  --cv-revenue: #0B7A36;
+  --cv-danger-bg: #FDE4E4;
+  --cv-danger-text: #C62828;
+  --cv-danger-border: #F5BDBD;
+  --cv-scrollbar-track: #F4EAE0;
+  --cv-scrollbar-thumb: rgba(91, 47, 209, 0.35);
+}
+
+@layer base {
+  body {
+    background-color: var(--cv-bg);
+    color: var(--cv-text-primary);
+    @apply antialiased font-sans min-h-screen selection:bg-indigo-500 selection:text-white transition-colors duration-200;
+  }
+}
+
+/* Glassmorphism utility driven by theme variables */
+.glass {
+  background: var(--cv-surface);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--cv-border);
+  box-shadow: var(--cv-shadow);
+}
+
+/* ============================================================================
+   LIGHT MODE OVERRIDES (Dark mode remains completely unchanged)
+   ============================================================================ */
+html.light .bg-slate-900:not(.preserve-dark):not(.preserve-dark *),
+html.light .bg-slate-900\/95:not(.preserve-dark):not(.preserve-dark *),
+html.light .bg-slate-900\/90:not(.preserve-dark):not(.preserve-dark *),
+html.light .bg-slate-900\/80:not(.preserve-dark):not(.preserve-dark *),
+html.light .bg-slate-900\/70:not(.preserve-dark):not(.preserve-dark *),
+html.light .bg-slate-900\/60:not(.preserve-dark):not(.preserve-dark *),
+html.light .bg-slate-900\/50:not(.preserve-dark):not(.preserve-dark *),
+html.light .bg-slate-900\/40:not(.preserve-dark):not(.preserve-dark *),
+html.light .bg-slate-900\/20:not(.preserve-dark):not(.preserve-dark *),
+html.light .bg-slate-900\/10:not(.preserve-dark):not(.preserve-dark *) {
+  background-color: var(--cv-surface);
+}
+
+html.light .dashboard-shell {
+  background-color: var(--cv-bg);
+  color: var(--cv-text-primary);
+}
+
+html.light .bg-slate-950:not(.preserve-dark):not(.preserve-dark *):not(.qr-box),
+html.light .bg-slate-950\/95:not(.preserve-dark):not(.preserve-dark *),
+html.light .bg-slate-950\/90:not(.preserve-dark):not(.preserve-dark *),
+html.light .bg-slate-950\/85:not(.preserve-dark):not(.preserve-dark *),
+html.light .bg-slate-950\/75:not(.preserve-dark):not(.preserve-dark *),
+html.light .bg-slate-950\/65:not(.preserve-dark):not(.preserve-dark *),
+html.light .bg-slate-950\/60:not(.preserve-dark):not(.preserve-dark *),
+html.light .bg-slate-950\/50:not(.preserve-dark):not(.preserve-dark *) {
+  background-color: var(--cv-bg);
+}
+
+html.light .bg-slate-800:not(.preserve-dark):not(.preserve-dark *),
+html.light .bg-slate-800\/90:not(.preserve-dark):not(.preserve-dark *),
+html.light .bg-slate-800\/80:not(.preserve-dark):not(.preserve-dark *),
+html.light .bg-slate-800\/70:not(.preserve-dark):not(.preserve-dark *),
+html.light .bg-slate-800\/60:not(.preserve-dark):not(.preserve-dark *),
+html.light .bg-slate-800\/50:not(.preserve-dark):not(.preserve-dark *),
+html.light .bg-slate-700:not(.preserve-dark):not(.preserve-dark *) {
+  background-color: var(--cv-surface);
+}
+
+html.light .bg-gradient-to-br.from-slate-900:not(.preserve-dark),
+html.light .bg-gradient-to-br.from-slate-800\/90:not(.preserve-dark) {
+  background-image: linear-gradient(to bottom right, #FFFBF7, #FBF5EF);
+}
+
+/* Warm borders */
+html.light .border-slate-800:not(.preserve-dark):not(.preserve-dark *),
+html.light .border-slate-800\/90:not(.preserve-dark):not(.preserve-dark *),
+html.light .border-slate-800\/80:not(.preserve-dark):not(.preserve-dark *),
+html.light .border-slate-700:not(.preserve-dark):not(.preserve-dark *),
+html.light .border-slate-700\/90:not(.preserve-dark):not(.preserve-dark *),
+html.light .border-slate-700\/80:not(.preserve-dark):not(.preserve-dark *),
+html.light .border-slate-700\/60:not(.preserve-dark):not(.preserve-dark *),
+html.light .border-slate-600:not(.preserve-dark):not(.preserve-dark *) {
+  border-color: var(--cv-border);
+}
+
+html.light .divide-slate-800 > :not([hidden]) ~ :not([hidden]),
+html.light .divide-slate-800\/80 > :not([hidden]) ~ :not([hidden]) {
+  border-color: var(--cv-border);
+}
+
+/* Dark navy main text & muted secondary text */
+html.light .text-slate-100:not(.preserve-dark):not(.preserve-dark *),
+html.light .text-slate-200:not(.preserve-dark):not(.preserve-dark *) {
+  color: var(--cv-text-primary);
+}
+
+html.light .text-slate-300:not(.preserve-dark):not(.preserve-dark *),
+html.light .text-slate-400:not(.preserve-dark):not(.preserve-dark *),
+html.light .text-slate-500:not(.preserve-dark):not(.preserve-dark *) {
+  color: var(--cv-text-secondary);
+}
+
+html.light .text-white:not(.preserve-dark):not(.preserve-dark *):not(.btn-primary):not([class*="bg-indigo-"]):not([class*="bg-red-"]):not([class*="bg-emerald-"]):not([class*="bg-violet-"]):not([class*="bg-[#5B2FD1]"]):not([class*="bg-sky-6"]):not([class*="from-red-"]):not([class*="from-indigo-"]) {
+  color: var(--cv-text-primary);
+}
+
+/* Purple #5B2FD1 for primary buttons, links, highlights */
+html.light .btn-primary {
+  background-color: var(--cv-primary) !important;
+  color: #FFFBF7 !important;
+  box-shadow: 0 6px 16px -4px rgba(91, 47, 209, 0.35);
+}
+html.light .btn-primary:hover:not(:disabled) {
+  background-color: var(--cv-primary-hover) !important;
+}
+
+html.light .text-indigo-400:not(.preserve-dark):not(.preserve-dark *),
+html.light .text-indigo-300:not(.preserve-dark):not(.preserve-dark *),
+html.light .text-indigo-200:not(.preserve-dark):not(.preserve-dark *) {
+  color: var(--cv-primary);
+}
+
+/* Revenue green #0B7A36 */
+html.light .text-emerald-400:not(.preserve-dark):not(.preserve-dark *),
+html.light .text-emerald-300:not(.preserve-dark):not(.preserve-dark *) {
+  color: var(--cv-revenue);
+}
+
+html.light .text-sky-300:not(.preserve-dark):not(.preserve-dark *),
+html.light .text-sky-400:not(.preserve-dark):not(.preserve-dark *) {
+  color: #0369a1;
+}
+
+html.light .text-amber-300:not(.preserve-dark):not(.preserve-dark *),
+html.light .text-amber-400:not(.preserve-dark):not(.preserve-dark *) {
+  color: #b45309;
+}
+
+html.light .text-red-300:not(.preserve-dark):not(.preserve-dark *),
+html.light .text-red-400:not(.preserve-dark):not(.preserve-dark *) {
+  color: var(--cv-danger-text);
+}
+
+/* Light mode stat card tint utilities (no effect in dark mode) */
+html.light .stat-card-lavender {
+  background-color: var(--cv-stat-lavender) !important;
+  border-color: #DFCDF5 !important;
+}
+html.light .stat-card-mint {
+  background-color: var(--cv-stat-mint) !important;
+  border-color: #C7E8CB !important;
+}
+html.light .stat-card-peach {
+  background-color: var(--cv-stat-peach) !important;
+  border-color: #F6DCBA !important;
+}
+
+/* Light mode show card thin colored left borders (blue, pink, green, yellow) */
+html.light .show-card-accent-0 {
+  border-left: 4px solid #3B82F6 !important;
+}
+html.light .show-card-accent-1 {
+  border-left: 4px solid #EC4899 !important;
+}
+html.light .show-card-accent-2 {
+  border-left: 4px solid #10B981 !important;
+}
+html.light .show-card-accent-3 {
+  border-left: 4px solid #F59E0B !important;
+}
+
+/* Light mode Remove button (#FDE4E4 bg, #C62828 text) */
+html.light .btn-remove-soft {
+  background-color: var(--cv-danger-bg) !important;
+  color: var(--cv-danger-text) !important;
+  border-color: var(--cv-danger-border) !important;
+}
+html.light .btn-remove-soft:hover {
+  background-color: #FAD1D1 !important;
+}
+
+/* Hero banner video brightness, directional gradient overlays, and text shadow */
+.hero-banner-video {
+  filter: brightness(1.15);
+}
+
+.hero-video-overlay,
+html.dark .hero-video-overlay {
+  background: linear-gradient(
+    90deg,
+    rgba(0, 0, 0, 0.8) 0%,
+    rgba(0, 0, 0, 0.55) 35%,
+    rgba(0, 0, 0, 0.2) 60%,
+    transparent 80%
+  );
+}
+
+html.light .hero-video-overlay {
+  background: linear-gradient(
+    90deg,
+    rgba(0, 0, 0, 0.85) 0%,
+    rgba(0, 0, 0, 0.6) 35%,
+    rgba(0, 0, 0, 0.2) 55%,
+    transparent 70%
+  ) !important;
+}
+
+.hero-text-shadow {
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.8);
+}
+
+/* Custom scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: var(--cv-scrollbar-track);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--cv-scrollbar-thumb);
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(99, 102, 241, 0.65);
+}
+
+/* Cinema & Ticket Booking Animations */
+@keyframes fadeInUp {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes seatPop {
+  0% {
+    transform: scale(0.85);
+  }
+  60% {
+    transform: scale(1.16);
+  }
+  100% {
+    transform: scale(1.05);
+  }
+}
+
+@keyframes screenGlow {
+  0%, 100% {
+    box-shadow: 0 10px 35px -4px rgba(99, 102, 241, 0.55), 0 0 18px rgba(56, 189, 248, 0.35);
+  }
+  50% {
+    box-shadow: 0 14px 45px -2px rgba(139, 92, 246, 0.75), 0 0 26px rgba(56, 189, 248, 0.55);
+  }
+}
+
+@keyframes ticketSlide {
+  0% {
+    opacity: 0;
+    transform: translateY(20px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-fade-in-up {
+  animation: fadeInUp 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-seat-pop {
+  animation: seatPop 0.28s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+.animate-screen-glow {
+  animation: screenGlow 3.2s ease-in-out infinite;
+}
+
+.animate-ticket-pass {
+  animation: ticketSlide 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.cinema-screen-curve {
+  border-top-left-radius: 50% 24px;
+  border-top-right-radius: 50% 24px;
+}

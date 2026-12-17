@@ -1,0 +1,21 @@
+# Dependencies
+node_modules/
+server/node_modules/
+client/node_modules/
+
+# Environment variables
+.env
+server/.env
+client/.env
+
+# Production builds
+dist/
+client/dist/
+
+# Logs
+*.log
+npm-debug.log*
+
+# Uploaded media (keep .gitkeep)
+server/uploads/*
+!server/uploads/.gitkeep
