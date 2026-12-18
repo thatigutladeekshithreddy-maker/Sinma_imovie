@@ -3,14 +3,32 @@ import User from '../models/User.js';
 import SeatReservation from '../models/SeatReservation.js';
 import WalletTransaction from '../models/WalletTransaction.js';
 
-// Atomically transition a paid booking to cancelled + refunded and credit user wallet at most once
+// Atomically transition a paid booking to cancelled (and refund to wallet only if paid from wallet, at most once)
 export const refundBookingToWallet = async (bookingId, reason = 'Ticket cancellation refund') => {
-  const existing = await Booking.findById(bookingId).select('totalAmount status paymentStatus refundedAt');
+  const existing = await Booking.findById(bookingId).select(
+    'totalAmount walletAmountUsed status paymentStatus refundedAt'
+  );
   if (!existing) {
     return { status: 'not_found', booking: null, refundAmount: 0 };
   }
 
-  const refundAmount = Number(existing.totalAmount) || 0;
+  const totalAmount = Number(existing.totalAmount) || 0;
+  const walletAmountUsed = Number(existing.walletAmountUsed) || 0;
+  const refundAmount = walletAmountUsed > 0 ? Math.min(walletAmountUsed, totalAmount) : 0;
+
+  const updateFields = {
+    status: 'cancelled',
+    refundedAmount: refundAmount,
+    cancellationReason: reason,
+    scheduleNoticeStatus: 'none',
+    scheduleNoticeMessage: ''
+  };
+
+  if (refundAmount > 0) {
+    updateFields.paymentStatus = 'refunded';
+    updateFields.refundedAt = new Date();
+  }
+
   const updatedBooking = await Booking.findOneAndUpdate(
     {
       _id: bookingId,
@@ -18,17 +36,7 @@ export const refundBookingToWallet = async (bookingId, reason = 'Ticket cancella
       paymentStatus: 'paid',
       refundedAt: null
     },
-    {
-      $set: {
-        status: 'cancelled',
-        paymentStatus: 'refunded',
-        refundedAt: new Date(),
-        refundedAmount: refundAmount,
-        cancellationReason: reason,
-        scheduleNoticeStatus: 'none',
-        scheduleNoticeMessage: ''
-      }
-    },
+    { $set: updateFields },
     { new: true }
   );
 

@@ -12,7 +12,9 @@ import {
   CreditCard,
   MapPin,
   Building2,
-  Wallet
+  Wallet,
+  Plus,
+  AlertCircle
 } from 'lucide-react';
 import { bookingService } from '../services/bookingService';
 import { theatreService } from '../services/theatreService';
@@ -122,7 +124,10 @@ const SeatBookingModal = ({
   const [error, setError] = useState('');
   const [confirmedTicket, setConfirmedTicket] = useState(null);
   const [walletBalance, setWalletBalance] = useState(0);
-  const [useWallet, setUseWallet] = useState(false);
+  const [topUpOpen, setTopUpOpen] = useState(false);
+  const [topUpAmount, setTopUpAmount] = useState('');
+  const [topUpError, setTopUpError] = useState('');
+  const [topUpLoading, setTopUpLoading] = useState(false);
 
   // Extract theatres playing this movie
   const movieTheatres = useMemo(() => {
@@ -184,7 +189,6 @@ const SeatBookingModal = ({
   useEffect(() => {
     if (!isOpen || !user) {
       setWalletBalance(0);
-      setUseWallet(false);
       return;
     }
     walletService
@@ -192,8 +196,9 @@ const SeatBookingModal = ({
       .then((res) => {
         const bal = Number(res.data?.walletBalance) || 0;
         setWalletBalance(bal);
+        updateWalletBalance(bal);
       })
-      .catch(() => setWalletBalance(0));
+      .catch(() => setWalletBalance(Number(user?.walletBalance) || 0));
   }, [isOpen, user?._id]);
 
   useEffect(() => {
@@ -230,7 +235,8 @@ const SeatBookingModal = ({
     setSelectedDate(initialDate || getUpcomingDates()[0].iso);
     setSelectedSeats([]);
     setConfirmedTicket(null);
-    setUseWallet(false);
+    setTopUpOpen(false);
+    setTopUpError('');
     setError('');
   }, [isOpen, movie?._id, movieTheatres.length, initialTheatreId, initialDate, initialShowtime]);
 
@@ -323,9 +329,41 @@ const SeatBookingModal = ({
     0
   );
   const totalHeadcount = resolvedSelections.reduce((sum, item) => sum + item.seatCount, 0);
-  const walletApplied = useWallet ? Math.min(Math.floor(walletBalance), totalAmount) : 0;
-  const remainingMockPay = Math.max(totalAmount - walletApplied, 0);
+  const shortfallAmount = Math.max(totalAmount - walletBalance, 0);
+  const hasInsufficientBalance = Boolean(
+    user && selectedSeats.length > 0 && walletBalance < totalAmount
+  );
   const activeAvailabilitySlot = showtimeAvailability.find((a) => a.showtime === selectedShowtime);
+
+  const handleOpenTopUp = () => {
+    const suggested = shortfallAmount > 0 ? Math.min(Math.ceil(shortfallAmount), 10000) : 500;
+    setTopUpAmount(String(suggested));
+    setTopUpError('');
+    setTopUpOpen(true);
+  };
+
+  const handleTopUpSubmit = async (e) => {
+    e.preventDefault();
+    const numeric = Number(topUpAmount);
+    if (!Number.isFinite(numeric) || numeric < 1 || numeric > 10000) {
+      setTopUpError('Please enter an amount between ₹1 and ₹10,000.');
+      return;
+    }
+    setTopUpLoading(true);
+    setTopUpError('');
+    try {
+      const res = await walletService.addMoney(numeric);
+      const nextBal = Number(res.data?.walletBalance) || 0;
+      setWalletBalance(nextBal);
+      updateWalletBalance(nextBal);
+      setTopUpOpen(false);
+      setError('');
+    } catch (err) {
+      setTopUpError(err.response?.data?.message || 'Failed to add money to wallet.');
+    } finally {
+      setTopUpLoading(false);
+    }
+  };
 
   const toggleSeat = (seatId) => {
     if (occupiedSeats.includes(seatId)) return;
@@ -356,6 +394,14 @@ const SeatBookingModal = ({
       setError('Please select at least one seat.');
       return;
     }
+    if (walletBalance < totalAmount) {
+      setError(
+        `Insufficient balance. Current balance: ${formatINR(walletBalance)}, Required: ${formatINR(
+          totalAmount
+        )}, Shortfall: ${formatINR(Math.max(totalAmount - walletBalance, 0))}`
+      );
+      return;
+    }
 
     setSubmitting(true);
     setError('');
@@ -367,7 +413,6 @@ const SeatBookingModal = ({
         showDate: selectedDate,
         showtime: selectedShowtime,
         seats: selectedSeats,
-        useWallet,
         showId: activeAvailabilitySlot?.showId || null
       });
       setConfirmedTicket(res.data);
@@ -385,6 +430,12 @@ const SeatBookingModal = ({
         onBookingSuccess(res.data);
       }
     } catch (err) {
+      const errData = err.response?.data?.data;
+      if (errData?.code === 'INSUFFICIENT_BALANCE') {
+        const freshBal = Number(errData.currentBalance) || 0;
+        setWalletBalance(freshBal);
+        updateWalletBalance(freshBal);
+      }
       setError(err.response?.data?.message || 'Booking failed. Please choose different seats.');
       try {
         const seatRes = await bookingService.getOccupiedSeats({
@@ -798,76 +849,215 @@ const SeatBookingModal = ({
 
         {/* Footer Booking Summary & Pay */}
         {!confirmedTicket && (
-          <div className="border-t border-slate-800 px-5 py-4 bg-slate-900/90 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-            <div className="space-y-1">
-              <span className="text-xs text-slate-400 block">
-                {resolvedSelections.length > 0
-                  ? `${totalHeadcount} Seat(s): ${resolvedSelections
-                      .map((s) => `${s.seat} (${s.section})`)
-                      .join(', ')}`
-                  : 'Select seats or couple sofas on the map to continue'}
-              </span>
-              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                <span className="text-xl font-extrabold text-slate-100">
-                  Total: <span className="text-indigo-400">{formatINR(totalAmount)}</span>
+          <div className="border-t border-slate-800 px-5 py-4 bg-slate-900/90 space-y-3">
+            {hasInsufficientBalance && (
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3">
+                <div className="flex items-start gap-2.5 text-xs">
+                  <AlertCircle size={16} className="text-red-400 shrink-0 mt-0.5" />
+                  <div className="space-y-0.5">
+                    <p className="font-bold text-red-400">Insufficient balance</p>
+                    <p className="text-slate-300">
+                      Current balance: <span className="font-bold">{formatINR(walletBalance)}</span>
+                      {' • '}
+                      Required: <span className="font-bold">{formatINR(totalAmount)}</span>
+                      {' • '}
+                      Shortfall: <span className="font-bold text-red-400">{formatINR(shortfallAmount)}</span>
+                    </p>
+                  </div>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={handleOpenTopUp}
+                  className="shrink-0 gap-1.5 self-start sm:self-center"
+                >
+                  <Plus size={14} />
+                  <span>Add Money</span>
+                </Button>
+              </div>
+            )}
+
+            <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+              <div className="space-y-1">
+                <span className="text-xs text-slate-400 block">
+                  {resolvedSelections.length > 0
+                    ? `${totalHeadcount} Seat(s): ${resolvedSelections
+                        .map((s) => `${s.seat} (${s.section})`)
+                        .join(', ')}`
+                    : 'Select seats or couple sofas on the map to continue'}
                 </span>
-                {walletApplied > 0 && (
-                  <span className="text-xs font-semibold text-emerald-400">
-                    Wallet: -{formatINR(walletApplied)} • Remaining Pay: {formatINR(remainingMockPay)}
+                <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+                  <span className="text-xl font-extrabold text-slate-100">
+                    Total: <span className="text-indigo-400">{formatINR(totalAmount)}</span>
                   </span>
+                  {user && (
+                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-300">
+                      <Wallet size={13} className="text-indigo-400" />
+                      <span>
+                        Wallet Balance:{' '}
+                        <span
+                          className={
+                            hasInsufficientBalance ? 'text-red-400 font-bold' : 'text-emerald-400 font-bold'
+                          }
+                        >
+                          {formatINR(walletBalance)}
+                        </span>
+                      </span>
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3">
+                {user && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleOpenTopUp}
+                    className="gap-1.5"
+                  >
+                    <Plus size={14} />
+                    <span>Add Money</span>
+                  </Button>
                 )}
+
+                <Button variant="outline" size="sm" onClick={onClose}>
+                  Cancel
+                </Button>
+                <Button
+                  onClick={handleConfirmPayment}
+                  disabled={
+                    submitting ||
+                    selectedSeats.length === 0 ||
+                    !selectedTheatre ||
+                    !selectedShowtime ||
+                    hasInsufficientBalance
+                  }
+                  className="flex items-center space-x-2"
+                >
+                  {user ? (
+                    <>
+                      <CreditCard size={16} />
+                      <span>
+                        {submitting
+                          ? 'Processing Payment...'
+                          : `Pay ${formatINR(totalAmount)} via Wallet & Book`}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles size={16} />
+                      <span>Sign In to Pay {formatINR(totalAmount)} &amp; Book</span>
+                    </>
+                  )}
+                </Button>
               </div>
             </div>
+          </div>
+        )}
 
-            <div className="flex flex-wrap items-center gap-3">
-              {user && (
-                <label
-                  className={`inline-flex items-center gap-2 px-3 py-2 rounded-xl border text-xs font-semibold transition-all ${
-                    walletBalance > 0
-                      ? 'cursor-pointer border-indigo-500/35 bg-indigo-500/10 text-slate-200 hover:border-indigo-400'
-                      : 'cursor-not-allowed opacity-60 border-slate-700 bg-slate-800/40 text-slate-400'
-                  }`}
+        {/* Inline Quick Add Money Popup */}
+        {topUpOpen && (
+          <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm">
+            <div className="w-full max-w-md glass rounded-2xl border border-slate-700 p-5 shadow-2xl space-y-4">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Wallet size={18} className="text-indigo-400" />
+                  <h3 className="text-base font-bold text-slate-100">Add Money to Sinma Wallet</h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setTopUpOpen(false)}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-800/60"
                 >
-                  <input
-                    type="checkbox"
-                    checked={useWallet}
-                    disabled={walletBalance <= 0}
-                    onChange={(e) => setUseWallet(e.target.checked)}
-                    className="rounded border-slate-600 bg-slate-800 text-indigo-600"
-                  />
-                  <Wallet size={14} className="text-indigo-400 shrink-0" />
-                  <span>Use Wallet Balance ({formatINR(walletBalance)})</span>
-                </label>
-              )}
+                  <X size={16} />
+                </button>
+              </div>
 
-              <Button variant="outline" size="sm" onClick={onClose}>
-                Cancel
-              </Button>
-              <Button
-                onClick={handleConfirmPayment}
-                disabled={submitting || selectedSeats.length === 0 || !selectedTheatre || !selectedShowtime}
-                className="flex items-center space-x-2"
-              >
-                {user ? (
-                  <>
-                    <CreditCard size={16} />
-                    <span>
-                      {submitting
-                        ? 'Processing Payment...'
-                        : walletApplied > 0 && remainingMockPay === 0
-                        ? `Pay ${formatINR(totalAmount)} via Wallet & Book`
-                        : walletApplied > 0
-                        ? `Pay ${formatINR(remainingMockPay)} (+ ${formatINR(walletApplied)} Wallet)`
-                        : `Pay ${formatINR(totalAmount)} & Book`}
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <Sparkles size={16} />
-                    <span>Sign In to Pay {formatINR(totalAmount)} &amp; Book</span>
-                  </>
+              <div className="rounded-xl bg-slate-950/60 border border-slate-800 p-3 text-xs space-y-1">
+                <div className="flex justify-between">
+                  <span className="text-slate-400">Current Balance</span>
+                  <span className="font-bold text-slate-100">{formatINR(walletBalance)}</span>
+                </div>
+                {shortfallAmount > 0 && (
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">Booking Shortfall</span>
+                    <span className="font-bold text-amber-400">{formatINR(shortfallAmount)}</span>
+                  </div>
                 )}
-              </Button>
+              </div>
+
+              <form onSubmit={handleTopUpSubmit} className="space-y-4">
+                <div>
+                  <span className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
+                    Quick Amounts
+                  </span>
+                  <div className="grid grid-cols-3 gap-2">
+                    {[200, 500, 1000].map((amt) => (
+                      <button
+                        key={amt}
+                        type="button"
+                        onClick={() => {
+                          setTopUpAmount(String(amt));
+                          setTopUpError('');
+                        }}
+                        className={`py-2 rounded-lg text-xs font-bold border transition-all ${
+                          Number(topUpAmount) === amt
+                            ? 'bg-indigo-600 border-indigo-400 text-white'
+                            : 'bg-slate-950/60 border-slate-700 text-slate-300 hover:border-slate-500'
+                        }`}
+                      >
+                        +{formatINR(amt)}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
+                    Custom Amount (₹1 – ₹10,000)
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    max="10000"
+                    step="1"
+                    value={topUpAmount}
+                    onChange={(e) => {
+                      setTopUpAmount(e.target.value);
+                      setTopUpError('');
+                    }}
+                    className="w-full rounded-xl bg-slate-950/70 border border-slate-700 px-3.5 py-2.5 text-sm text-slate-100 focus:outline-none focus:border-indigo-500"
+                    placeholder="Enter amount"
+                    required
+                  />
+                </div>
+
+                {topUpError && (
+                  <p className="text-xs text-red-400 font-medium">{topUpError}</p>
+                )}
+
+                <div className="flex justify-end gap-2 pt-1">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setTopUpOpen(false)}
+                    disabled={topUpLoading}
+                  >
+                    Cancel
+                  </Button>
+                  <Button type="submit" size="sm" disabled={topUpLoading} className="gap-1.5">
+                    <CreditCard size={14} />
+                    <span>
+                      {topUpLoading
+                        ? 'Processing...'
+                        : `Pay ${formatINR(Number(topUpAmount) || 0)} & Add`}
+                    </span>
+                  </Button>
+                </div>
+              </form>
             </div>
           </div>
         )}

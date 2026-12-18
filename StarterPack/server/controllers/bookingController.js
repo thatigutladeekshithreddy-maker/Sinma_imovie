@@ -258,7 +258,6 @@ export const createBooking = async (req, res, next) => {
       showDate,
       showtime,
       seats,
-      useWallet = false,
       showId = null
     } = req.body;
 
@@ -340,6 +339,38 @@ export const createBooking = async (req, res, next) => {
       resolvedItems.push(info);
     }
 
+    // Compute immutable booking snapshot strictly on the server (ignore any client-sent amount)
+    const seatDetails = resolvedItems.map((item) => ({
+      seat: item.seat,
+      section: item.sectionName,
+      seatCount: item.seatCount,
+      unitPrice: item.unitPrice + imaxSurcharge
+    }));
+
+    const totalAmount = seatDetails.reduce((sum, d) => sum + d.unitPrice, 0);
+    const seatsCount = seatDetails.reduce((sum, d) => sum + d.seatCount, 0);
+
+    // Pre-check wallet balance before locking any seats
+    const userBalanceDoc = await User.findById(req.user._id).select('walletBalance').lean();
+    if (!userBalanceDoc) {
+      res.status(404);
+      throw new Error('User not found');
+    }
+    const availableBefore = Math.max(Number(userBalanceDoc.walletBalance) || 0, 0);
+    if (availableBefore < totalAmount) {
+      const shortfall = Math.max(totalAmount - availableBefore, 0);
+      return res.status(400).json({
+        success: false,
+        message: `Insufficient balance. Current balance: ₹${availableBefore}, Required: ₹${totalAmount}, Shortfall: ₹${shortfall}`,
+        data: {
+          code: 'INSUFFICIENT_BALANCE',
+          currentBalance: availableBefore,
+          requiredAmount: totalAmount,
+          shortfall
+        }
+      });
+    }
+
     const effectiveShowtime = showDoc?.showtime || normalizedShowtime;
     const effectiveDate = showDoc?.date || showDate;
     const effectiveScreen = showDoc?.screenName || theatre.screenName;
@@ -384,46 +415,34 @@ export const createBooking = async (req, res, next) => {
       throw lockError;
     }
 
-    // Compute immutable booking snapshot on the server
-    const seatDetails = resolvedItems.map((item) => ({
-      seat: item.seat,
-      section: item.sectionName,
-      seatCount: item.seatCount,
-      unitPrice: item.unitPrice + imaxSurcharge
-    }));
+    // Atomically check wallet balance >= totalAmount and deduct in one database operation
+    const debitedUser = await User.findOneAndUpdate(
+      { _id: req.user._id, walletBalance: { $gte: totalAmount } },
+      { $inc: { walletBalance: -totalAmount } },
+      { new: true }
+    );
 
-    const totalAmount = seatDetails.reduce((sum, d) => sum + d.unitPrice, 0);
-    const seatsCount = seatDetails.reduce((sum, d) => sum + d.seatCount, 0);
-
-    // Atomically debit requested wallet balance (cannot go negative via $gte filter)
-    let walletAmountUsed = 0;
-    let remainingWalletBalance = null;
-    if (useWallet) {
-      const currentUser = await User.findById(req.user._id).select('walletBalance');
-      const available = Math.max(Math.floor(Number(currentUser?.walletBalance) || 0), 0);
-      remainingWalletBalance = available;
-
-      if (available > 0) {
-        const desiredDebit = Math.min(available, totalAmount);
-        const debitedUser = await User.findOneAndUpdate(
-          { _id: req.user._id, walletBalance: { $gte: desiredDebit } },
-          { $inc: { walletBalance: -desiredDebit } },
-          { new: true }
-        );
-
-        if (!debitedUser) {
-          await SeatReservation.deleteMany({ reservationKey });
-          res.status(409);
-          throw new Error('Wallet balance changed during checkout. Please try again.');
+    if (!debitedUser) {
+      await SeatReservation.deleteMany({ reservationKey });
+      const freshUser = await User.findById(req.user._id).select('walletBalance').lean();
+      const freshBalance = Math.max(Number(freshUser?.walletBalance) || 0, 0);
+      const shortfall = Math.max(totalAmount - freshBalance, 0);
+      return res.status(400).json({
+        success: false,
+        message: `Insufficient balance. Current balance: ₹${freshBalance}, Required: ₹${totalAmount}, Shortfall: ₹${shortfall}`,
+        data: {
+          code: 'INSUFFICIENT_BALANCE',
+          currentBalance: freshBalance,
+          requiredAmount: totalAmount,
+          shortfall
         }
-
-        debitedWalletAmount = desiredDebit;
-        walletAmountUsed = desiredDebit;
-        remainingWalletBalance = debitedUser.walletBalance;
-      }
+      });
     }
 
-    const cardAmountPaid = Math.max(totalAmount - walletAmountUsed, 0);
+    debitedWalletAmount = totalAmount;
+    const walletAmountUsed = totalAmount;
+    const remainingWalletBalance = debitedUser.walletBalance;
+    const cardAmountPaid = 0;
     const bookingId = generateBookingId();
 
     let booking;
@@ -450,17 +469,7 @@ export const createBooking = async (req, res, next) => {
         transactionId: bookingId,
         status: 'confirmed'
       });
-    } catch (createErr) {
-      await SeatReservation.deleteMany({ reservationKey });
-      if (debitedWalletAmount > 0) {
-        await User.findByIdAndUpdate(req.user._id, {
-          $inc: { walletBalance: debitedWalletAmount }
-        });
-      }
-      throw createErr;
-    }
 
-    if (walletAmountUsed > 0) {
       await WalletTransaction.create({
         user: req.user._id,
         booking: booking._id,
@@ -469,9 +478,21 @@ export const createBooking = async (req, res, next) => {
         amount: walletAmountUsed,
         reason: `Ticket payment (${movie.title} • ${effectiveDate} ${effectiveShowtime})`
       });
+
+      await SeatReservation.updateMany({ reservationKey }, { booking: booking._id });
+    } catch (createErr) {
+      await SeatReservation.deleteMany({ reservationKey });
+      if (booking?._id) {
+        await Booking.findByIdAndDelete(booking._id).catch(() => {});
+      }
+      if (debitedWalletAmount > 0) {
+        await User.findByIdAndUpdate(req.user._id, {
+          $inc: { walletBalance: debitedWalletAmount }
+        });
+      }
+      throw createErr;
     }
 
-    await SeatReservation.updateMany({ reservationKey }, { booking: booking._id });
     await Movie.findByIdAndUpdate(movie._id, { $inc: { popularityScore: 2 } });
     await booking.populate('movie', 'title posterUrl duration language movieType');
 
@@ -524,7 +545,10 @@ export const cancelBooking = async (req, res, next) => {
 
     res.json({
       success: true,
-      message: `Booking cancelled and ₹${result.refundAmount} credited to wallet`,
+      message:
+        result.refundAmount > 0
+          ? `Booking cancelled and ₹${result.refundAmount} credited to wallet`
+          : 'Booking cancelled successfully (not paid via wallet)',
       data: {
         ...result.booking.toObject(),
         walletBalance: updatedUser?.walletBalance ?? 0
@@ -591,7 +615,10 @@ export const respondToScheduleNotice = async (req, res, next) => {
 
     res.json({
       success: true,
-      message: `Booking cancelled and ₹${result.refundAmount} credited to wallet`,
+      message:
+        result.refundAmount > 0
+          ? `Booking cancelled and ₹${result.refundAmount} credited to wallet`
+          : 'Booking cancelled successfully (not paid via wallet)',
       data: {
         ...result.booking.toObject(),
         walletBalance: updatedUser?.walletBalance ?? 0
